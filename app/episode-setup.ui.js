@@ -50,6 +50,10 @@
   let layoutCustomized = false;
   let audioPolish = null;
   let appliedAudioPolish = null;
+  // Riverside track-discovery preview (#225). Ephemeral UI state: the applied
+  // result lives in state.speakers, which already persists via the episode session.
+  let riversideDiscovery = null;
+  let riversideDiscoveryError = "";
   const TPL_STORAGE_KEY = "pdc-show-templates";
   const GALLERY_STORAGE_KEY = "pdc-creator-gallery";
   let templateStore = TM ? TM.deserializeStore(safeLoadTemplates()) : { templates: [] };
@@ -1496,6 +1500,8 @@
     state = ES.createDraft();
     errors = {};
     showErrors = false;
+    riversideDiscovery = null;
+    riversideDiscoveryError = "";
     styleSelection = STY ? STY.createSelection() : null;
     appliedStyle = null;
     layoutCustomized = false;
@@ -2038,6 +2044,103 @@
     return section;
   }
 
+  // Riverside track discovery (#225): recognize the session behind a pasted link and
+  // surface its speaker tracks so buckets fill without manual guesswork.
+  function onDiscoverRiversideTracks() {
+    readSetupFormState();
+    const result = ES.discoverRiversideTracks(state.riversideLink);
+    if (result.ok) {
+      riversideDiscovery = result;
+      riversideDiscoveryError = "";
+    } else {
+      riversideDiscovery = null;
+      riversideDiscoveryError = result.error;
+    }
+    renderSetup();
+  }
+
+  function onApplyDiscoveredTracks() {
+    if (!riversideDiscovery) {
+      return;
+    }
+    readSetupFormState();
+    state = ES.applyDiscoveredTracks(state, riversideDiscovery);
+    riversideDiscovery = Object.assign({}, riversideDiscovery, { applied: true });
+    riversideDiscoveryError = "";
+    errors = {};
+    persistEpisodeSession();
+    renderSetup();
+  }
+
+  function renderRiversideDiscovery() {
+    const wrap = el("div", { class: "riverside-discovery" });
+    const hasTracks = Boolean(riversideDiscovery && Array.isArray(riversideDiscovery.tracks));
+
+    const discoverBtn = el(
+      "button",
+      { type: "button", class: "ghost riverside-discover-btn" },
+      hasTracks ? "Re-discover tracks" : "Discover tracks",
+    );
+    discoverBtn.addEventListener("click", onDiscoverRiversideTracks);
+    wrap.appendChild(discoverBtn);
+
+    if (riversideDiscoveryError) {
+      wrap.appendChild(
+        el("p", { class: "riverside-discovery-error", role: "alert" }, riversideDiscoveryError),
+      );
+      return wrap;
+    }
+
+    if (!hasTracks) {
+      wrap.appendChild(
+        el("p", { class: "hint" }, "Recognize your Riverside session and pull in its speaker tracks automatically."),
+      );
+      return wrap;
+    }
+
+    const panel = el("div", { class: "riverside-track-panel" });
+    panel.appendChild(
+      el("div", { class: "riverside-session-head" },
+        el("span", { class: "riverside-session-label" }, riversideDiscovery.sessionLabel),
+        el("span", { class: "riverside-session-count" },
+          `${riversideDiscovery.tracks.length} track${riversideDiscovery.tracks.length === 1 ? "" : "s"} found`),
+      ),
+    );
+
+    const list = el("div", { class: "riverside-track-list" });
+    riversideDiscovery.tracks.forEach((track) => {
+      list.appendChild(
+        el("div", { class: "riverside-track" },
+          el("div", { class: "riverside-track-main" },
+            el("span", { class: "role-pill" }, track.role),
+            el("span", { class: "summary-name" }, track.speakerLabel),
+            el("span", { class: "riverside-track-sync" }, track.syncStatus),
+          ),
+          el("p", { class: "riverside-track-meta" }, `${track.channelLabel} · ${track.durationLabel}`),
+        ),
+      );
+    });
+    panel.appendChild(list);
+
+    if (riversideDiscovery.applied) {
+      panel.appendChild(
+        el("p", { class: "riverside-discovery-applied", role: "status" },
+          `✓ Mapped ${riversideDiscovery.tracks.length} track${riversideDiscovery.tracks.length === 1 ? "" : "s"} onto speaker buckets below.`),
+      );
+    } else {
+      const applyBtn = el(
+        "button",
+        { type: "button", class: "primary riverside-apply-btn" },
+        "Apply to speaker buckets",
+      );
+      applyBtn.addEventListener("click", onApplyDiscoveredTracks);
+      panel.appendChild(applyBtn);
+    }
+
+    wrap.appendChild(panel);
+    return wrap;
+  }
+
   function renderSetup() {
     lastView = "setup";
     sanitizeSetupState();
@@ -2176,6 +2279,8 @@
       });
       input.addEventListener("change", () => {
         state.sourceMode = mode.key;
+        riversideDiscovery = null;
+        riversideDiscoveryError = "";
         renderSetup();
       });
       return el("label", { class: "mode-option", for: id }, input, el("span", {}, mode.label));
@@ -2212,6 +2317,7 @@
           ),
         );
       }
+      sourceCard.appendChild(renderRiversideDiscovery());
     } else {
       sourceCard.appendChild(
         el("p", { class: "hint" }, "Add a separate synced video file for each speaker in the cards below — or attach placeholder files to try the flow without real uploads."),

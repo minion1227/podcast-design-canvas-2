@@ -460,6 +460,92 @@ button.ghost:hover,
   font-weight: 600;
 }
 
+/* Riverside track discovery (#225) */
+.riverside-discovery {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.riverside-discover-btn {
+  justify-self: start;
+}
+
+.riverside-discovery-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.riverside-track-panel {
+  border: 1px solid var(--line, #e3e3ef);
+  border-radius: 12px;
+  padding: 14px;
+  background: #fbfbff;
+  display: grid;
+  gap: 10px;
+}
+
+.riverside-session-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.riverside-session-label {
+  font-weight: 700;
+}
+
+.riverside-session-count {
+  font-size: 12px;
+  color: var(--ink-soft, #6b7280);
+}
+
+.riverside-track-list {
+  display: grid;
+  gap: 8px;
+}
+
+.riverside-track {
+  border: 1px solid var(--line, #e3e3ef);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fff;
+}
+
+.riverside-track-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.riverside-track-sync {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #18794e;
+  background: rgba(24, 121, 78, 0.12);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.riverside-track-meta {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft, #6b7280);
+}
+
+.riverside-discovery-applied {
+  margin: 0;
+  color: #18794e;
+  font-weight: 600;
+  font-size: 13px;
+}
+
 .summary-source {
   color: var(--ink-soft);
   font-size: 14px;

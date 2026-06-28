@@ -474,6 +474,119 @@
     return true;
   }
 
+  // --- Riverside track discovery (#225) ---------------------------------------
+  // When a creator pastes a Riverside link, recognize the session and surface the
+  // speaker tracks it would return so buckets fill without manual guesswork. There
+  // is no live Riverside API in the sandbox, so discovery is a DETERMINISTIC preview
+  // derived from the link — the same URL always yields the same tracks, which keeps
+  // the setup recap and workspace handoff stable across reloads.
+
+  function riversideHost(url) {
+    return trim(url).replace(/^https?:\/\//i, "").split(/[/?#]/)[0].toLowerCase();
+  }
+
+  // A Riverside link is a likely URL whose host is riverside.fm (or a subdomain).
+  function isRiversideLink(url) {
+    if (!isLikelyUrl(url)) {
+      return false;
+    }
+    const host = riversideHost(url);
+    return host === "riverside.fm" || host.endsWith(".riverside.fm");
+  }
+
+  function hashString(text) {
+    const str = String(text == null ? "" : text);
+    let hash = 0;
+    for (let i = 0; i < str.length; i += 1) {
+      hash = (hash * 31 + str.charCodeAt(i)) | 0;
+    }
+    return hash >>> 0;
+  }
+
+  function formatTrackDuration(totalSeconds) {
+    const safe = Math.max(0, Math.floor(totalSeconds || 0));
+    const hours = Math.floor(safe / 3600);
+    const minutes = Math.floor((safe % 3600) / 60);
+    const seconds = safe % 60;
+    const pad = (value) => String(value).padStart(2, "0");
+    if (hours > 0) {
+      return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+    }
+    return `${minutes}:${pad(seconds)}`;
+  }
+
+  const DISCOVERY_SPEAKER_LABELS = [
+    "Jordan Lee", "Priya Shah", "Chris Ortiz", "Sam Rivera",
+    "Dana Kim", "Alex Chen", "Maya Brooks", "Theo Nguyen",
+  ];
+
+  // Recognize a Riverside session and return the speaker tracks it carries. Returns
+  // { ok:false, error } for blank/non-Riverside links so the caller can show a clear
+  // message without mutating the draft.
+  function discoverRiversideTracks(url) {
+    const link = trim(url);
+    if (!link) {
+      return { ok: false, error: "Add your Riverside recording link, then discover tracks." };
+    }
+    if (!isRiversideLink(link)) {
+      return {
+        ok: false,
+        error: "That doesn't look like a Riverside link — paste a full https://riverside.fm/… recording link.",
+      };
+    }
+    const seed = hashString(link);
+    const isDemo = isSandboxDemoRiversideLink(link);
+    const trackCount = isDemo ? 3 : 2 + (seed % 2); // 2 or 3 speakers
+    const tracks = [];
+    for (let index = 0; index < trackCount; index += 1) {
+      const role = defaultSpeakerRoleForIndex(index);
+      const label = DISCOVERY_SPEAKER_LABELS[(seed + index * 7) % DISCOVERY_SPEAKER_LABELS.length];
+      const durationSeconds = 2280 + ((seed + index * 137) % 2700); // ~38–83 min
+      tracks.push({
+        id: `riverside-track-${index + 1}`,
+        speakerLabel: label,
+        role: role,
+        channelLabel: `${role} channel`,
+        durationSeconds: durationSeconds,
+        durationLabel: formatTrackDuration(durationSeconds),
+        syncStatus: "In sync",
+      });
+    }
+    return {
+      ok: true,
+      sessionLabel: isDemo
+        ? "Podcast Canvas demo session"
+        : `Riverside session ${1000 + (seed % 9000)}`,
+      trackCount: tracks.length,
+      tracks: tracks,
+    };
+  }
+
+  // Map discovered tracks onto Host / Guest 1 / Guest 2… in order. Reuses existing
+  // speaker objects where possible so any social links the creator already entered
+  // survive; only fills a name when the bucket is still blank.
+  function applyDiscoveredTracks(draft, discovery) {
+    const data = draft && typeof draft === "object" ? draft : createDraft();
+    const tracks = discovery && Array.isArray(discovery.tracks) ? discovery.tracks : [];
+    if (!tracks.length) {
+      return data;
+    }
+    const existing = Array.isArray(data.speakers) ? data.speakers : [];
+    data.sourceMode = "riverside";
+    data.speakers = tracks.map((track, index) => {
+      const prior = existing[index] && typeof existing[index] === "object"
+        ? existing[index]
+        : createSpeaker(defaultSpeakerRoleForIndex(index));
+      prior.role = defaultSpeakerRoleForIndex(index);
+      if (!trim(prior.name)) {
+        prior.name = track.speakerLabel;
+      }
+      prior.trackLabel = track.channelLabel || `${prior.role} channel`;
+      return prior;
+    });
+    return data;
+  }
+
   const api = {
     SPEAKER_BUCKETS,
     SOURCE_MODES,
@@ -499,6 +612,10 @@
     defaultImportShowName,
     sandboxDemoRiversideLink,
     isSandboxDemoRiversideLink,
+    isRiversideLink,
+    formatTrackDuration,
+    discoverRiversideTracks,
+    applyDiscoveredTracks,
     handoffIdentityLine,
     handoffSourceDetail,
     applySandboxHandoffSource,
